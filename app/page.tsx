@@ -4,15 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient as createSupabaseClient } from "@/lib/supabase/client";
 import {
   Archive,
-  ArrowDownLeft,
   ArrowUpRight,
   Bell,
   CalendarDays,
-  Check,
   CheckCheck,
   ChevronDown,
   CircleHelp,
-  Clock3,
   FileText,
   Filter,
   Inbox,
