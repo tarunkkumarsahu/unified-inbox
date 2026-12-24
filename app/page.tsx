@@ -613,6 +613,13 @@ export default function Home() {
           </div>
         </header>
 
+        {loadError && (
+          <div className="demo-banner">
+            <CircleHelp size={15} />
+            <span>{loadError}</span>
+          </div>
+        )}
+
         <div className="conversation-list">
           <div className="list-summary">
             <span>{filteredConversations.length} conversations</span>
@@ -681,12 +688,6 @@ export default function Home() {
               </div>
             </header>
 
-            {loadError && (
-              <div className="demo-banner">
-                <CircleHelp size={15} />
-                <span>{loadError}</span>
-              </div>
-            )}
             {!loadError && !loading && connectedAccounts.length === 0 && (
               <div className="demo-banner">
                 <Sparkles size={15} />
