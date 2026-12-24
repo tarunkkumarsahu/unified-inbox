@@ -187,8 +187,12 @@ create index if not exists conversations_account_idx
   on public.conversations(user_id, connected_account_id, last_message_at desc);
 create index if not exists conversation_contacts_contact_idx
   on public.conversation_contacts(user_id, contact_id);
+create index if not exists conversation_contacts_conversation_idx
+  on public.conversation_contacts(user_id, conversation_id);
 create index if not exists messages_conversation_time_idx
   on public.messages(user_id, conversation_id, source_created_at);
+create index if not exists messages_sender_contact_idx
+  on public.messages(user_id, sender_contact_id);
 create index if not exists message_attachments_message_idx
   on public.message_attachments(user_id, message_id);
 
