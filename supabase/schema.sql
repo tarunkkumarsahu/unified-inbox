@@ -113,7 +113,7 @@ create table if not exists public.messages (
   foreign key (user_id, conversation_id)
     references public.conversations(user_id, id) on delete cascade,
   foreign key (user_id, sender_contact_id)
-    references public.contacts(user_id, id) on delete set null
+    references public.contacts(user_id, id) on delete set null (sender_contact_id)
 );
 
 create table if not exists public.message_attachments (
