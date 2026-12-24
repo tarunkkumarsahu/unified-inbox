@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createClient as createSupabaseClient } from "@/lib/supabase/client";
 import {
   Archive,
   ArrowDownLeft,
@@ -35,15 +36,14 @@ type Platform = "Gmail" | "WhatsApp" | "Telegram" | "Outlook";
 type View = "Inbox" | "Unread" | "Starred" | "Archived";
 
 type ChatMessage = {
-  id: number;
+  id: string;
   sender: "contact" | "me";
   text: string;
   time: string;
-  read?: boolean;
 };
 
 type Conversation = {
-  id: number;
+  id: string;
   name: string;
   initials: string;
   avatar: string;
@@ -56,131 +56,114 @@ type Conversation = {
   unread: number;
   starred: boolean;
   archived: boolean;
-  online?: boolean;
   messages: ChatMessage[];
 };
 
-const accounts: { name: string; platform: Platform; description: string; color: string }[] = [
-  { name: "Gmail · Personal", platform: "Gmail", description: "Personal inbox", color: "text-rose-400" },
-  { name: "Gmail · College", platform: "Gmail", description: "College inbox", color: "text-rose-400" },
-  { name: "WhatsApp", platform: "WhatsApp", description: "Personal account", color: "text-emerald-400" },
-  { name: "Telegram", platform: "Telegram", description: "Personal account", color: "text-sky-400" },
-  { name: "Outlook", platform: "Outlook", description: "Microsoft account", color: "text-blue-400" },
+type ConnectedAccount = {
+  id: string;
+  name: string;
+  platform: Platform;
+  connectionStatus: string;
+};
+
+type AccountRecord = {
+  id: string;
+  provider: string;
+  account_label: string;
+  account_address: string | null;
+  connection_status: string;
+};
+
+type ContactRecord = {
+  id: string;
+  display_name: string;
+  primary_email: string | null;
+  primary_phone: string | null;
+};
+
+type ConversationRecord = {
+  id: string;
+  connected_account_id: string;
+  provider: string;
+  title: string | null;
+  subject: string | null;
+  snippet: string | null;
+  last_message_at: string | null;
+  unread_count: number;
+  is_starred: boolean;
+  is_archived: boolean;
+};
+
+type ConversationContactRecord = {
+  conversation_id: string;
+  contact_id: string;
+  participant_role: string;
+};
+
+type MessageRecord = {
+  id: string;
+  conversation_id: string;
+  direction: "inbound" | "outbound" | "system";
+  body_text: string | null;
+  body_preview: string | null;
+  source_created_at: string | null;
+  received_at: string | null;
+  sent_at: string | null;
+};
+
+const avatarClasses = [
+  "avatar-orange",
+  "avatar-violet",
+  "avatar-sky",
+  "avatar-green",
+  "avatar-pink",
+  "avatar-blue",
 ];
 
-const initialConversations: Conversation[] = [
-  {
-    id: 1,
-    name: "Rohit Sharma",
-    initials: "RS",
-    avatar: "avatar-orange",
-    platform: "WhatsApp",
-    account: "WhatsApp",
-    address: "+91 98XXX XXXXX",
-    preview: "I have the updated hardware list. Will share it shortly.",
-    time: "10:42 AM",
-    unread: 2,
-    starred: true,
-    archived: false,
-    online: true,
-    messages: [
-      { id: 11, sender: "contact", text: "Bhai, hardware components ka update mil gaya.", time: "10:30 AM" },
-      { id: 12, sender: "me", text: "Great! Cost aur availability bhi share kar dena.", time: "10:35 AM", read: true },
-      { id: 13, sender: "contact", text: "I have the updated hardware list. Will share it shortly.", time: "10:42 AM" },
-    ],
-  },
-  {
-    id: 2,
-    name: "Project Team",
-    initials: "PT",
-    avatar: "avatar-violet",
-    platform: "Gmail",
-    account: "Gmail · Personal",
-    address: "project-team@example.com",
-    subject: "Updated project timeline",
-    preview: "Please find the updated project timeline attached.",
-    time: "9:18 AM",
-    unread: 1,
-    starred: false,
-    archived: false,
-    messages: [
-      { id: 21, sender: "contact", text: "Hi, please find the updated project timeline attached. Let us know if anything needs to change.", time: "9:18 AM" },
-    ],
-  },
-  {
-    id: 3,
-    name: "Amit Kumar",
-    initials: "AK",
-    avatar: "avatar-sky",
-    platform: "Telegram",
-    account: "Telegram",
-    address: "@amit_kumar",
-    preview: "I have shared the document. Please check it.",
-    time: "Yesterday",
-    unread: 0,
-    starred: false,
-    archived: false,
-    online: true,
-    messages: [
-      { id: 31, sender: "contact", text: "I have shared the document. Please check it when you get time.", time: "Yesterday" },
-      { id: 32, sender: "me", text: "Sure, I'll review it today.", time: "Yesterday", read: true },
-    ],
-  },
-  {
-    id: 4,
-    name: "College Office",
-    initials: "CO",
-    avatar: "avatar-green",
-    platform: "Outlook",
-    account: "Outlook",
-    address: "office@example.com",
-    subject: "Upcoming academic schedule",
-    preview: "Please review the upcoming academic schedule.",
-    time: "Yesterday",
-    unread: 1,
-    starred: false,
-    archived: false,
-    messages: [
-      { id: 41, sender: "contact", text: "Please review the upcoming academic schedule and note the important dates.", time: "Yesterday" },
-    ],
-  },
-  {
-    id: 5,
-    name: "Priya Verma",
-    initials: "PV",
-    avatar: "avatar-pink",
-    platform: "Gmail",
-    account: "Gmail · College",
-    address: "priya.verma@example.com",
-    subject: "DBMS notes",
-    preview: "Thank you for sharing the notes!",
-    time: "Mon",
-    unread: 0,
-    starred: false,
-    archived: false,
-    messages: [
-      { id: 51, sender: "contact", text: "Thank you for sharing the DBMS notes!", time: "Monday" },
-    ],
-  },
-  {
-    id: 6,
-    name: "Design Updates",
-    initials: "DU",
-    avatar: "avatar-blue",
-    platform: "Gmail",
-    account: "Gmail · Personal",
-    address: "design@example.com",
-    subject: "Dashboard references",
-    preview: "A few references for the new dashboard.",
-    time: "Sun",
-    unread: 0,
-    starred: false,
-    archived: true,
-    messages: [
-      { id: 61, sender: "contact", text: "Sharing a few references for the new dashboard.", time: "Sunday" },
-    ],
-  },
-];
+function platformFromProvider(provider: string): Platform {
+  if (provider === "whatsapp_cloud") return "WhatsApp";
+  if (provider === "telegram_tdlib") return "Telegram";
+  if (provider === "outlook") return "Outlook";
+  return "Gmail";
+}
+
+function initialsForName(name: string) {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length > 1) return (words[0][0] + words[1][0]).toUpperCase();
+  return name.trim().slice(0, 2).toUpperCase() || "??";
+}
+
+function formatMessageTime(value: string | null | undefined) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+
+  const now = new Date();
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+
+  if (sameDay) {
+    return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const isYesterday =
+    date.getFullYear() === yesterday.getFullYear() &&
+    date.getMonth() === yesterday.getMonth() &&
+    date.getDate() === yesterday.getDate();
+
+  return isYesterday
+    ? "Yesterday"
+    : date.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+function messageTimestamp(message: MessageRecord) {
+  const value = message.source_created_at ?? message.received_at ?? message.sent_at;
+  return value ? new Date(value).getTime() : 0;
+}
 
 function PlatformIcon({ platform, size = 15 }: { platform: Platform; size?: number }) {
   const className =
@@ -206,18 +189,199 @@ function Avatar({ conversation, large = false }: { conversation: Conversation; l
 }
 
 export default function Home() {
-  const [conversations, setConversations] = useState(initialConversations);
-  const [selectedId, setSelectedId] = useState<number | null>(1);
+  const supabase = useMemo(() => createSupabaseClient(), []);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [connectedAccounts, setConnectedAccounts] = useState<ConnectedAccount[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<View>("Inbox");
   const [activeAccount, setActiveAccount] = useState("All accounts");
   const [query, setQuery] = useState("");
-  const [draft, setDraft] = useState("");
   const [showContactPanel, setShowContactPanel] = useState(true);
-  const [showDemoNotice, setShowDemoNotice] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [userLabel, setUserLabel] = useState("Your workspace");
+
+  const reloadInbox = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+
+    try {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user) throw new Error("Your session has expired. Please sign in again.");
+      setUserLabel(authData.user.email ?? "Signed in");
+
+      const [accountsResult, conversationsResult, contactsResult, linksResult, messagesResult] =
+        await Promise.all([
+          supabase
+            .from("connected_accounts")
+            .select("id, provider, account_label, account_address, connection_status")
+            .order("created_at", { ascending: true }),
+          supabase
+            .from("conversations")
+            .select("id, connected_account_id, provider, title, subject, snippet, last_message_at, unread_count, is_starred, is_archived")
+            .order("last_message_at", { ascending: false, nullsFirst: false }),
+          supabase
+            .from("contacts")
+            .select("id, display_name, primary_email, primary_phone")
+            .limit(1000),
+          supabase
+            .from("conversation_contacts")
+            .select("conversation_id, contact_id, participant_role")
+            .limit(2000),
+          supabase
+            .from("messages")
+            .select("id, conversation_id, direction, body_text, body_preview, source_created_at, received_at, sent_at")
+            .order("source_created_at", { ascending: false, nullsFirst: false })
+            .limit(500),
+        ]);
+
+      const failedQuery = [
+        accountsResult.error,
+        conversationsResult.error,
+        contactsResult.error,
+        linksResult.error,
+        messagesResult.error,
+      ].find(Boolean);
+
+      if (failedQuery) throw failedQuery;
+
+      const accountRows = (accountsResult.data ?? []) as AccountRecord[];
+      const conversationRows = (conversationsResult.data ?? []) as ConversationRecord[];
+      const contactRows = (contactsResult.data ?? []) as ContactRecord[];
+      const contactLinks = (linksResult.data ?? []) as ConversationContactRecord[];
+      const messageRows = (messagesResult.data ?? []) as MessageRecord[];
+
+      const accountById = new Map(accountRows.map((account) => [account.id, account]));
+      const contactById = new Map(contactRows.map((contact) => [contact.id, contact]));
+      const linksByConversation = new Map<string, ConversationContactRecord[]>();
+      const messagesByConversation = new Map<string, MessageRecord[]>();
+
+      for (const link of contactLinks) {
+        const current = linksByConversation.get(link.conversation_id) ?? [];
+        current.push(link);
+        linksByConversation.set(link.conversation_id, current);
+      }
+
+      for (const message of messageRows) {
+        const current = messagesByConversation.get(message.conversation_id) ?? [];
+        current.push(message);
+        messagesByConversation.set(message.conversation_id, current);
+      }
+
+      for (const messages of messagesByConversation.values()) {
+        messages.sort((first, second) => messageTimestamp(first) - messageTimestamp(second));
+      }
+
+      setConnectedAccounts(
+        accountRows.map((account) => ({
+          id: account.id,
+          name: account.account_label,
+          platform: platformFromProvider(account.provider),
+          connectionStatus: account.connection_status,
+        }))
+      );
+
+      const mappedConversations = conversationRows.map((conversation, index) => {
+        const account = accountById.get(conversation.connected_account_id);
+        const conversationLinks = linksByConversation.get(conversation.id) ?? [];
+        const preferredLink =
+          conversationLinks.find((link) => link.participant_role === "sender") ??
+          conversationLinks[0];
+        const contact = preferredLink ? contactById.get(preferredLink.contact_id) : undefined;
+        const messages = messagesByConversation.get(conversation.id) ?? [];
+        const latestMessage = messages[messages.length - 1];
+        const name =
+          contact?.display_name?.trim() ||
+          conversation.title?.trim() ||
+          conversation.subject?.trim() ||
+          "Unknown conversation";
+        const address =
+          contact?.primary_email ||
+          contact?.primary_phone ||
+          account?.account_address ||
+          "No contact address";
+        const latestTime =
+          conversation.last_message_at ??
+          latestMessage?.source_created_at ??
+          latestMessage?.received_at ??
+          latestMessage?.sent_at;
+
+        return {
+          id: conversation.id,
+          name,
+          initials: initialsForName(name),
+          avatar: avatarClasses[index % avatarClasses.length],
+          platform: platformFromProvider(conversation.provider),
+          account: account?.account_label ?? platformFromProvider(conversation.provider),
+          address,
+          preview:
+            conversation.snippet ||
+            latestMessage?.body_preview ||
+            latestMessage?.body_text ||
+            "No message preview available",
+          subject: conversation.subject ?? undefined,
+          time: formatMessageTime(latestTime),
+          unread: conversation.unread_count,
+          starred: conversation.is_starred,
+          archived: conversation.is_archived,
+          messages: messages.map((message) => ({
+            id: message.id,
+            sender: message.direction === "outbound" ? "me" : "contact",
+            text: message.body_text || message.body_preview || "Message content unavailable",
+            time: formatMessageTime(
+              message.source_created_at ?? message.received_at ?? message.sent_at
+            ),
+          })),
+        } satisfies Conversation;
+      });
+
+      setConversations(mappedConversations);
+      setSelectedId((current) =>
+        current && mappedConversations.some((conversation) => conversation.id === current)
+          ? current
+          : mappedConversations[0]?.id ?? null
+      );
+    } catch (error) {
+      setLoadError(
+        error instanceof Error ? error.message : "Unable to load your workspace data."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [supabase]);
+
+  useEffect(() => {
+    void reloadInbox();
+
+    const channel = supabase
+      .channel("unified-inbox-live")
+      .on("postgres_changes", { event: "*", schema: "public", table: "connected_accounts" }, () => {
+        void reloadInbox();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "contacts" }, () => {
+        void reloadInbox();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "conversation_contacts" }, () => {
+        void reloadInbox();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "conversations" }, () => {
+        void reloadInbox();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, () => {
+        void reloadInbox();
+      })
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [reloadInbox, supabase]);
 
   const filteredConversations = useMemo(() => {
     return conversations.filter((conversation) => {
-      const accountMatch = activeAccount === "All accounts" || conversation.account === activeAccount;
+      const accountMatch =
+        activeAccount === "All accounts" || conversation.account === activeAccount;
       const viewMatch =
         activeView === "Unread" ? conversation.unread > 0 :
         activeView === "Starred" ? conversation.starred :
@@ -241,63 +405,84 @@ export default function Home() {
 
   const unreadTotal = conversations.reduce((total, conversation) => total + conversation.unread, 0);
 
-  function selectConversation(id: number) {
+  function selectConversation(id: string) {
     setSelectedId(id);
+    const conversation = conversations.find((item) => item.id === id);
+    if (!conversation || conversation.unread === 0) return;
+
     setConversations((current) =>
-      current.map((conversation) =>
-        conversation.id === id ? { ...conversation, unread: 0 } : conversation
-      )
+      current.map((item) => item.id === id ? { ...item, unread: 0 } : item)
     );
+
+    void supabase
+      .from("conversations")
+      .update({ unread_count: 0 })
+      .eq("id", id)
+      .then(({ error }) => {
+        if (error) setLoadError("Could not mark this conversation as read. " + error.message);
+      });
   }
 
-  function toggleStar(id: number) {
+  async function toggleStar(id: string) {
+    const conversation = conversations.find((item) => item.id === id);
+    if (!conversation) return;
+    const nextValue = !conversation.starred;
+
     setConversations((current) =>
-      current.map((conversation) =>
-        conversation.id === id ? { ...conversation, starred: !conversation.starred } : conversation
-      )
+      current.map((item) => item.id === id ? { ...item, starred: nextValue } : item)
     );
-  }
 
-  function handleSend(event?: FormEvent<HTMLFormElement>) {
-    event?.preventDefault();
-    if (!draft.trim() || !selectedConversation) return;
+    const { error } = await supabase
+      .from("conversations")
+      .update({ is_starred: nextValue })
+      .eq("id", id);
 
-    const text = draft.trim();
-    setConversations((current) =>
-      current.map((conversation) =>
-        conversation.id === selectedConversation.id
-          ? {
-              ...conversation,
-              preview: text,
-              time: "Now",
-              messages: [
-                ...conversation.messages,
-                { id: Date.now(), sender: "me", text, time: "Now", read: false },
-              ],
-            }
-          : conversation
-      )
-    );
-    setDraft("");
-  }
-
-  function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      handleSend();
+    if (error) {
+      setLoadError("Could not update the starred state. " + error.message);
+      void reloadInbox();
     }
   }
 
-  function archiveSelected() {
+  async function archiveSelected() {
     if (!selectedConversation) return;
+    const id = selectedConversation.id;
+    const nextValue = !selectedConversation.archived;
+
     setConversations((current) =>
-      current.map((conversation) =>
-        conversation.id === selectedConversation.id
-          ? { ...conversation, archived: !conversation.archived }
-          : conversation
-      )
+      current.map((item) => item.id === id ? { ...item, archived: nextValue } : item)
     );
     setActiveView("Inbox");
+
+    const { error } = await supabase
+      .from("conversations")
+      .update({ is_archived: nextValue })
+      .eq("id", id);
+
+    if (error) {
+      setLoadError("Could not update the archive state. " + error.message);
+      void reloadInbox();
+    }
+  }
+
+  async function markAllRead() {
+    const unreadIds = conversations
+      .filter((conversation) => conversation.unread > 0)
+      .map((conversation) => conversation.id);
+    if (unreadIds.length === 0) return;
+
+    setConversations((current) =>
+      current.map((conversation) => ({ ...conversation, unread: 0 }))
+    );
+
+    const { error } = await supabase
+      .from("conversations")
+      .update({ unread_count: 0 })
+      .in("id", unreadIds);
+
+    if (error) {
+      setLoadError("Could not mark all conversations as read. " + error.message);
+      void reloadInbox();
+    }
   }
 
   const navItems: { label: View; icon: typeof Inbox; count?: number }[] = [
@@ -357,17 +542,17 @@ export default function Home() {
           >
             <span className="account-all"><LayersIcon /></span>
             <span className="account-copy"><strong>All accounts</strong><small>Every inbox in one place</small></span>
-            <span className="account-total">5</span>
+            <span className="account-total">{connectedAccounts.length}</span>
           </button>
-          {accounts.map((account) => (
+          {connectedAccounts.map((account) => (
             <button
-              key={account.name}
+              key={account.id}
               className={"account-row " + (activeAccount === account.name ? "account-row-active" : "")}
               onClick={() => setActiveAccount(account.name)}
             >
               <PlatformIcon platform={account.platform} size={16} />
-              <span className="account-copy"><strong>{account.name}</strong><small>{account.description}</small></span>
-              <span className="connection-dot" title="Demo account" />
+              <span className="account-copy"><strong>{account.name}</strong><small>{account.platform}</small></span>
+              <span className="connection-dot" title={account.connectionStatus} />
             </button>
           ))}
         </div>
@@ -375,13 +560,13 @@ export default function Home() {
         <div className="sidebar-bottom">
           <div className="sync-card">
             <div className="sync-icon"><ShieldCheck size={16} /></div>
-            <div><strong>Private by design</strong><span>Connections are not active yet</span></div>
+            <div><strong>Private by design</strong><span>Your records stay protected by account-level access rules</span></div>
           </div>
           <button className="nav-item"><Settings2 size={17} /><span>Settings</span></button>
           <button className="nav-item"><CircleHelp size={17} /><span>Help & feedback</span></button>
           <div className="user-profile">
             <div className="user-avatar">TS</div>
-            <div className="user-copy"><strong>My workspace</strong><small>Local prototype</small></div>
+            <div className="user-copy"><strong>Your workspace</strong><small>{userLabel}</small></div>
             <MoreHorizontal size={18} className="muted-icon" />
           </div>
         </div>
@@ -423,14 +608,16 @@ export default function Home() {
         <div className="conversation-list">
           <div className="list-summary">
             <span>{filteredConversations.length} conversations</span>
-            <button className="text-action"><CheckCheck size={14} /> Mark all read</button>
+            <button className="text-action" onClick={markAllRead} disabled={unreadTotal === 0}><CheckCheck size={14} /> Mark all read</button>
           </div>
 
-          {filteredConversations.length === 0 ? (
+          {loading ? (
+            <div className="empty-list"><strong>Loading your inbox…</strong><span>Fetching your private workspace data.</span></div>
+          ) : filteredConversations.length === 0 ? (
             <div className="empty-list">
               <div className="empty-icon"><Search size={20} /></div>
-              <strong>No conversations found</strong>
-              <span>Try another search or account filter.</span>
+              <strong>{conversations.length === 0 ? "No conversations synced yet" : "No conversations found"}</strong>
+              <span>{conversations.length === 0 ? "Connect an account to bring your conversations into one place." : "Try another search or account filter."}</span>
             </div>
           ) : filteredConversations.map((conversation) => (
             <button
@@ -458,7 +645,7 @@ export default function Home() {
             </button>
           ))}
         </div>
-        <div className="list-footer"><span className="footer-live-dot" /> Demo data · Not connected to external accounts</div>
+        <div className="list-footer"><span className="footer-live-dot" /> {connectedAccounts.length} connected accounts · Live workspace data</div>
       </section>
 
       <section className="message-column">
@@ -473,7 +660,7 @@ export default function Home() {
                 </div>
               </div>
               <div className="message-actions">
-                <button className="icon-button" onClick={() => toggleStar(selectedConversation.id)} aria-label="Toggle star" title="Star conversation">
+                <button className="icon-button" onClick={() => void toggleStar(selectedConversation.id)} aria-label="Toggle star" title="Star conversation">
                   <Star size={17} className={selectedConversation.starred ? "star-filled" : ""} />
                 </button>
                 <button className="icon-button" onClick={archiveSelected} aria-label="Archive conversation" title="Archive conversation">
@@ -486,11 +673,16 @@ export default function Home() {
               </div>
             </header>
 
-            {showDemoNotice && (
+            {loadError && (
+              <div className="demo-banner">
+                <CircleHelp size={15} />
+                <span>{loadError}</span>
+              </div>
+            )}
+            {!loadError && !loading && connectedAccounts.length === 0 && (
               <div className="demo-banner">
                 <Sparkles size={15} />
-                <span><strong>Prototype mode</strong> — these are sample conversations. Replies stay in this browser session.</span>
-                <button onClick={() => setShowDemoNotice(false)} aria-label="Dismiss demo notice"><X size={14} /></button>
+                <span><strong>Workspace ready</strong> — the dashboard is connected to Supabase. Connect an account to start syncing conversations.</span>
               </div>
             )}
 
@@ -521,14 +713,12 @@ export default function Home() {
             </div>
 
             <div className="composer-area">
-              <form className="composer" onSubmit={handleSend}>
+              <form className="composer" onSubmit={(event) => event.preventDefault()}>
                 <textarea
-                  value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
-                  onKeyDown={handleComposerKeyDown}
-                  placeholder={"Write a message to " + selectedConversation.name + "..."}
+                  disabled
+                  placeholder="Connect a messaging account to enable replies."
                   rows={2}
-                  aria-label="Write a message"
+                  aria-label="Replies are not enabled yet"
                 />
                 <div className="composer-tools">
                   <div className="composer-left-tools">
@@ -536,19 +726,19 @@ export default function Home() {
                     <button type="button" className="icon-button" aria-label="Emoji" title="Emoji"><Smile size={17} /></button>
                     <button type="button" className="ai-reply-button" title="AI replies coming later"><Sparkles size={14} /> AI draft</button>
                   </div>
-                  <button type="submit" className="send-button" disabled={!draft.trim()}>
-                    Send <Send size={14} />
+                  <button type="submit" className="send-button" disabled title="Outbound messaging will be enabled after provider integration">
+                    Reply unavailable <Send size={14} />
                   </button>
                 </div>
               </form>
-              <div className="composer-hint">Press <kbd>Enter</kbd> to send · <kbd>Shift + Enter</kbd> for a new line</div>
+              <div className="composer-hint">Messages are read from your workspace. Sending will be enabled after provider integrations are connected.</div>
             </div>
           </>
         ) : (
           <div className="empty-chat">
             <div className="empty-icon"><MessageCircle size={24} /></div>
-            <strong>Select a conversation</strong>
-            <span>Choose a person from your inbox to view the conversation.</span>
+            <strong>{loading ? "Loading your inbox" : "No conversations yet"}</strong>
+            <span>{loading ? "Checking your signed-in workspace." : "Connect an account to see messages and contacts here."}</span>
           </div>
         )}
       </section>
@@ -575,7 +765,7 @@ export default function Home() {
 
           <div className="contact-section">
             <div className="contact-section-title">QUICK ACTIONS</div>
-            <button className="quick-action"><Star size={15} /> {selectedConversation.starred ? "Remove star" : "Add to starred"}</button>
+            <button className="quick-action" onClick={() => void toggleStar(selectedConversation.id)}><Star size={15} /> {selectedConversation.starred ? "Remove star" : "Add to starred"}</button>
             <button className="quick-action"><FileText size={15} /> Add a private note</button>
             <button className="quick-action"><CalendarDays size={15} /> Create follow-up</button>
           </div>
