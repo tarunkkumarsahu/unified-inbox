@@ -503,7 +503,7 @@ export default function Home() {
           </div>
         </div>
 
-        <button className="compose-button" onClick={() => setDraft("")}>
+        <button className="compose-button" disabled title="Connect an account to start a new conversation">
           <Plus size={17} />
           <span>New message</span>
           <span className="compose-shortcut">N</span>
