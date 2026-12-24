@@ -411,13 +411,18 @@ export default function Home() {
       current.map((item) => item.id === id ? { ...item, unread: 0 } : item)
     );
 
-    void supabase
-      .from("conversations")
-      .update({ unread_count: 0 })
-      .eq("id", id)
-      .then(({ error }) => {
-        if (error) setLoadError("Could not mark this conversation as read. " + error.message);
-      });
+    const readAt = new Date().toISOString();
+    void Promise.all([
+      supabase.from("conversations").update({ unread_count: 0 }).eq("id", id),
+      supabase
+        .from("messages")
+        .update({ is_read: true, read_at: readAt })
+        .eq("conversation_id", id)
+        .eq("is_read", false),
+    ]).then(([conversationResult, messagesResult]) => {
+      const error = conversationResult.error ?? messagesResult.error;
+      if (error) setLoadError("Could not mark this conversation as read. " + error.message);
+    });
   }
 
   async function toggleStar(id: string) {
@@ -471,10 +476,16 @@ export default function Home() {
       current.map((conversation) => ({ ...conversation, unread: 0 }))
     );
 
-    const { error } = await supabase
-      .from("conversations")
-      .update({ unread_count: 0 })
-      .in("id", unreadIds);
+    const readAt = new Date().toISOString();
+    const [conversationResult, messagesResult] = await Promise.all([
+      supabase.from("conversations").update({ unread_count: 0 }).in("id", unreadIds),
+      supabase
+        .from("messages")
+        .update({ is_read: true, read_at: readAt })
+        .in("conversation_id", unreadIds)
+        .eq("is_read", false),
+    ]);
+    const error = conversationResult.error ?? messagesResult.error;
 
     if (error) {
       setLoadError("Could not mark all conversations as read. " + error.message);
